@@ -89,7 +89,7 @@ export default function FormStyleModal({
             type="range"
             min="0"
             max="32"
-            value={parseInt(formStyle.border_radius)}
+            value={parseInt(formStyle.border_radius, 10) || 0}
             onChange={(e) =>
               setFormStyle((p) => ({
                 ...p,

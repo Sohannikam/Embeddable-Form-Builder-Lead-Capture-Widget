@@ -11,14 +11,7 @@
 
 
   // ===================== CONFIG: CHANGE THIS TO YOUR BASE URL ==========================
-  // var BASE_URL = "https://webtrix-backend.onrender.com"; 
-  var BASE_URL = "http://192.168.0.106/CRUD_CI3";
-  // var BASE_URL = 'http://172.17.144.1/CRUD_CI3';
-
-  //  var BASE_URL = "https://ci3apitest.ct.ws"; 
-
-  var FORM_API_URL = BASE_URL + "/formconfig";
-  var SUBMIT_API_URL = BASE_URL + "/form/submit";
+  var DEFAULT_BASE_URL = "http://localhost:3000";
 
 
   // ===================================================================
@@ -511,7 +504,15 @@
 
 
 
-  function renderForm(config, scriptEl) {
+  function normalizeCssRadius(val, fallback) {
+    if (val === undefined || val === null || val === "") return fallback;
+    if (typeof val === "number") return val + "px";
+    var str = String(val).trim();
+    return /^\d+$/.test(str) ? str + "px" : str;
+  }
+
+  function renderForm(config, scriptEl, submitApiUrl) {
+    submitApiUrl = submitApiUrl || (DEFAULT_BASE_URL + "/form/submit");
 
     // Or log with JSON formatting
     console.log('Form Config (JSON):', JSON.stringify(config, null, 2));
@@ -536,7 +537,7 @@
     var formDomId = "w24_form_" + formId;
 
 
-    // --- Insert container after script tag ---
+    // --- Container (inserted into DOM by renderInline when display_mode is inline) ---
     var container = createElement("div", {
       id: containerId,
       class: "w24-form-container",
@@ -547,8 +548,6 @@
         boxSizing: "border-box",
       },
     });
-
-    scriptEl.parentNode.insertBefore(container, scriptEl.nextSibling);
 
     // --- Optional custom CSS from backend ---
     var customCss = config.custom_css;
@@ -566,10 +565,9 @@
         safeGet(config, "theme.bgColor", "#ffffff")
       );
     var textColor = safeGet(config, "theme.textColor", "#222222");
-    var borderRadius = safeGet(
-      config,
-      "definition.settings.border_radius",
-      "0px"
+    var borderRadius = normalizeCssRadius(
+      safeGet(config, "definition.settings.border_radius", "8px"),
+      "8px"
     );
 
     var boxShadow = safeGet(
@@ -701,9 +699,11 @@
         return;
       }
 
+      var fieldKeyOrName = field.nameKey || field.name;
+
       var fieldWrapper = createElement("div", {
         class: "w24-form-field",
-        "data-w24-field-wrapper": field.name,
+        "data-w24-field-wrapper": fieldKeyOrName,
         style: {
           marginBottom: "12px",
         },
@@ -892,6 +892,7 @@
 
       switch (field.type) {
         case "textarea":
+        case "long_text":
           inputEl = createElement("textarea", {
             name: field.nameKey,
             id: formDomId + "_" + field.id,
@@ -902,6 +903,14 @@
             }),
           });
           inputEl.value = field.value || "";
+          break;
+
+        case "short_text":
+          inputEl = createTextLike("text");
+          break;
+
+        case "phone":
+          inputEl = createTextLike("tel");
           break;
 
         case "dropdown":
@@ -918,8 +927,9 @@
             inputEl.appendChild(phOpt);
           }
           (field.options || []).forEach(function (opt) {
+            var optValue = opt.value !== undefined && opt.value !== null ? opt.value : opt.label;
             var optionEl = createElement("option", {
-              value: opt.label,
+              value: optValue,
               text: opt.label,
             });
             if (field.value && field.value == opt.value) {
@@ -930,12 +940,24 @@
           break;
 
         case "radio":
+        case "checkbox":
         case "checkbox_group":
           // Radio/Checkbox group
+          var isMultiCheckbox = field.type === "checkbox" || field.type === "checkbox_group";
+          var optsList = field.options || [];
+          if (field.type === "checkbox" && optsList.length === 0) {
+            inputEl = createElement("input", {
+              type: "checkbox",
+              name: field.nameKey,
+              id: formDomId + "_" + field.id,
+              value: "1",
+            });
+            break;
+          }
           inputEl = createElement("div", {
             class: "w24-multi-input",
           });
-          (field.options || []).forEach(function (opt, index) {
+          optsList.forEach(function (opt) {
             var wrapperInline = createElement("label", {
               class: "w24-inline-option",
               style: {
@@ -948,8 +970,8 @@
             });
             var inputInner = createElement("input", {
               type: field.type === "radio" ? "radio" : "checkbox",
-              name: field.nameKey + (field.type === "checkbox_group" ? "[]" : ""),
-              value: opt.value,
+              name: field.nameKey + (isMultiCheckbox ? "[]" : ""),
+              value: opt.value !== undefined && opt.value !== null ? opt.value : opt.label,
               style: {
                 marginRight: "5px",
               },
@@ -1459,22 +1481,36 @@
         animation: "w24FadeIn 0.3s ease",
       });
 
-      modal.innerHTML = `
-    <div style="font-size:42px;margin-bottom:10px;">✅</div>
-    <h3 style="margin:0 0 8px;font-size:18px;">${Title}</h3>
-    <p style="margin:0 0 18px;font-size:14px;color:#555;">
-      ${message}
-    </p>
-    <button style="
-      background:#4f46e5;
-      color:#fff;
-      border:none;
-      padding:10px 18px;
-      border-radius:999px;
-      font-size:14px;
-      cursor:pointer;
-    ">OK</button>
-  `;
+      var iconEl = createElement("div", {
+        text: "✅",
+        style: { fontSize: "42px", marginBottom: "10px" },
+      });
+      var titleEl = createElement("h3", {
+        text: Title || "Thank You",
+        style: { margin: "0 0 8px", fontSize: "18px" },
+      });
+      var msgEl = createElement("p", {
+        text: message || "",
+        style: { margin: "0 0 18px", fontSize: "14px", color: "#555" },
+      });
+      var okBtn = createElement("button", {
+        type: "button",
+        text: "OK",
+        style: {
+          background: "#4f46e5",
+          color: "#fff",
+          border: "none",
+          padding: "10px 18px",
+          borderRadius: "999px",
+          fontSize: "14px",
+          cursor: "pointer",
+        },
+      });
+
+      modal.appendChild(iconEl);
+      modal.appendChild(titleEl);
+      modal.appendChild(msgEl);
+      modal.appendChild(okBtn);
 
       var style = document.createElement("style");
       style.textContent = `
@@ -1483,7 +1519,7 @@
   to { opacity:1; transform: scale(1); }
 }`;
 
-      modal.querySelector("button").onclick = function () {
+      okBtn.onclick = function () {
         overlay.remove();
         if (typeof onClose === "function") onClose();
       };
@@ -1682,37 +1718,39 @@
         // ✅ ADD THIS LINE
         formData.append("_form_render_time", submitDurationMs);
 
-        fetch(SUBMIT_API_URL, {
+        fetch(submitApiUrl, {
           method: "POST",
           body: formData,
-          // credentials: "include",
         })
           .then(function (res) {
-            if (!res.ok) {
-              throw new Error("Network error, status " + res.status);
-            }
-            return res.json();
+            return res
+              .json()
+              .catch(function () {
+                return {};
+              })
+              .then(function (body) {
+                if (!res.ok) {
+                  var errMsg = Array.isArray(body.message)
+                    ? body.message.join(", ")
+                    : body.message || body.msg || "Request failed (" + res.status + ")";
+                  throw { isServerError: true, message: errMsg };
+                }
+                return body;
+              });
           })
-
           .then(function (data) {
-            console.log("form submited in embed.js", data)
-            // var isSuccess =
-            //   data.success === true ||
-            //   data.status === "success" ||
-            //   data.statusCode === 200;
-
-            var isSuccess = data.flag === "S";
+            var isSuccess = data.success === true || data.flag === "S";
 
             if (isSuccess) {
+              var ttlMs = safeGet(config, "definition.settings.reshow_delay_ms", 0);
+              var successMessage = safeGet(config, "definition.settings.success_title", "Thank You");
+              var successDescription = safeGet(
+                config,
+                "definition.settings.success_description",
+                "Will Contact You"
+              );
 
-              console.log("inside of isSuccess succesful")
-
-              var ttlMs = safeGet(config, "definition.settings.reshow_delay_ms", 0)
-              var successMessage = safeGet(config, "definition.settings.success_title", "Thank You")
-              var successDescription = safeGet(config, "definition.settings.success_description", "Will Contact You")
-              console.log("value of showtimer is " + ttlMs)
-
-              markFormSubmitted(formId, ttlMs); //10 seconds
+              markFormSubmitted(formId, ttlMs);
 
               if (redirectUrl) {
                 window.location.href = redirectUrl;
@@ -1723,32 +1761,17 @@
               showSuccessAlert(successDescription, successMessage, function () {
                 closeFormUI(wrapper);
               });
-              return
-              // showStatus("success", successMessage);
-              // formEl.reset();
-
-              // if (successMessageDuration > 0) {
-              //   setTimeout(clearStatus, successMessageDuration);
-              // }
-            } 
-            else if (data.flag === "F") {
-              // BACKEND VALIDATION ERROR
-              showStatus("error", data.msg || "Validation failed");
-
-              var firstRequired = formEl.querySelector("[required]:not(:valid)");
-              if (firstRequired) {
-                firstRequired.focus();
-              }
-            } 
-            else {
-              showStatus("error", "Unexpected response from server");
+              return;
             }
+
+            showStatus("error", data.message || data.msg || "Validation failed");
           })
           .catch(function (err) {
             console.error("Submit error", err);
             showStatus(
               "error",
-              "Unable to submit form at the moment. Please try again later."
+              (err && err.isServerError && err.message) ||
+                "Unable to submit form at the moment. Please try again later."
             );
           })
           .finally(function () {
@@ -1898,33 +1921,45 @@
       return;
     }
 
-    var url = FORM_API_URL + "/form/" + encodeURIComponent(formId);
+    var baseUrl = (scriptEl.getAttribute("data-api-url") || DEFAULT_BASE_URL).replace(/\/+$/, "");
+    var formApiUrl = baseUrl + "/formconfig";
+    var submitApiUrl = baseUrl + "/form/submit";
 
-    // Optional: allow passing API key or tenant from data attributes
+    var url = formApiUrl + "/form/" + encodeURIComponent(formId);
+
+    // Optional: allow passing API key or tenant from data attributes, plus embed usage tracking
+    var queryParams = ["source=embed"];
+    if (window.location && window.location.href) {
+      queryParams.push("page_url=" + encodeURIComponent(window.location.href.slice(0, 450)));
+    }
     var companyId = scriptEl.getAttribute("data-company-id");
     var publicKey = scriptEl.getAttribute("data-public-key");
-    if (companyId) url += "&company_id=" + encodeURIComponent(companyId);
-    if (publicKey) url += "&key=" + encodeURIComponent(publicKey);
+    if (companyId) queryParams.push("company_id=" + encodeURIComponent(companyId));
+    if (publicKey) queryParams.push("key=" + encodeURIComponent(publicKey));
+    if (queryParams.length) url += "?" + queryParams.join("&");
 
     fetch(url, {
       method: "GET",
-      // credentials: "include",
     })
       .then(function (res) {
-        if (!res.ok) {
-          throw new Error("Failed to load form config, status " + res.status);
-        }
-        return res.json();
+        return res
+          .json()
+          .catch(function () {
+            return {};
+          })
+          .then(function (body) {
+            if (!res.ok) {
+              throw new Error(body.message || body.msg || "Failed to load form config, status " + res.status);
+            }
+            return body;
+          });
       })
       .then(function (config) {
-
-
         if (!config || typeof config !== "object") {
           throw new Error("Invalid form config received");
         }
 
-
-        renderForm(config.data, scriptEl);
+        renderForm(config.data || config, scriptEl, submitApiUrl);
       })
 
       .catch(function (err) {

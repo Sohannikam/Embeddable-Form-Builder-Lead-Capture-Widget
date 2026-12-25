@@ -1,13 +1,11 @@
 import { useEffect, useState } from "react";
-import { LOCAL_FORM_API } from '@config/config';
-
+import { fetchLastFormApi } from "@api/allApi";
 
 export function useFormId() {
   const [formId, setFormId] = useState(null);
   const [isNewForm, setIsNewForm] = useState(false);
 
   useEffect(() => {
-    
     async function init() {
       const forceNew = localStorage.getItem("forceNewForm") === "true";
 
@@ -23,12 +21,12 @@ export function useFormId() {
       }
 
       try {
-        const res = await fetch(`${LOCAL_FORM_API}/formconfig/forms/last`);
-        const data = await res.json();
+        const response = await fetchLastFormApi();
+        const latestFormId = response?.data?.formId;
 
-        if (data?.formId) {
-          setFormId(data.formId);
-          localStorage.setItem("formId", data.formId);
+        if (response?.success && latestFormId) {
+          setFormId(latestFormId);
+          localStorage.setItem("formId", latestFormId);
         }
       } catch (e) {
         console.log("Backend unavailable");
@@ -45,8 +43,3 @@ export function useFormId() {
     setIsNewForm,
   };
 }
-
-
-
-
-

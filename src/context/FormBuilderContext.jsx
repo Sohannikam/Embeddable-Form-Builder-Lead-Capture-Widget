@@ -15,7 +15,7 @@ export function FormBuilderProvider({children})
   companyId: null,
   name: "Untitled form",
   description: "",
-  status: "draft",
+  status: "active",
   settings: {
     acceptResponses: true,
     captcha: false,
@@ -56,7 +56,7 @@ export function FormBuilderProvider({children})
     slide_position: "bottom-right",
     scroll_percent: 50,
     background_color: "#ffffff",
-    border_radius: 8,
+    border_radius: "8px",
     box_shadow: "0 4px 10px rgba(0,0,0,0.08)",
     title_color: "#111827",
     description_color: "#111827",

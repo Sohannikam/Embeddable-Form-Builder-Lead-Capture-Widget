@@ -1,24 +1,21 @@
-import React, { useMemo, useState, useEffect } from "react";
-import { API_BASE_URL } from '@config/config';
-import { fetchJson } from '@utils/fetchJson';
+import React, { useMemo, useState, useEffect, useCallback, useRef } from "react";
+import { EMBED_SCRIPT_URL, LOCAL_FORM_API } from '@config/config';
 import { nanoid } from "nanoid";
-import { LOCAL_FORM_API } from '@config/config';
 import EmbedScriptModal from "@modals/EmbedScriptModal";
 import ShowSuccessModal from "@modals/ShowSuccessModal";
 import FormSettingsModal from "@modals/FormSettingsModal";
 import FormStyleModal from "@modals/FormStyleModal";
+import SaveConfirmModal from "@modals/SaveConfirmModal";
 import { useFormBuilder } from "@context/FormBuilderContext";
 
 import { useFormId } from "@hooks/useFromId";
-import { useHydratedValue } from "@hooks/useHydratedValue";
-
+import { EMPTY_FORM_USAGE, useHydratedValue } from "@hooks/useHydratedValue";
 
 import {
   fetchDropdownOptionsApi,
+  fetchFormsListApi,
   fetchMenuDefinitions,
   saveFormDefinitionApi,
-  saveFormSettingsApi,
-  fetchFormDefinitionApi,
 } from "@api/allApi";
 
 
@@ -483,7 +480,7 @@ function FieldPalette({ fieldTypes, onAdd }) {
 
       {fieldTypes.map((ft) => (
         <button
-          key={ft.name}
+          key={ft.name || ft.type}
           className="w-full text-left px-3 py-2 border rounded-lg hover:bg-gray-50"
           onClick={() => onAdd(ft.type, ft.name)}
         >
@@ -613,7 +610,7 @@ export default function FormBuilder() {
     slide_position: "bottom-right",
     scroll_percent: 50,
     background_color: "#ffffff",
-    border_radius: 8,
+    border_radius: "8px",
     box_shadow: "0 4px 10px rgba(0,0,0,0.08)",
     title_color: "#111827",
     description_color: "#111827",
@@ -655,24 +652,26 @@ export default function FormBuilder() {
     setFormSettings,
     formStyle,
     setFormStyle,
+    patchField,
   } = useFormBuilder();
 
-  const [buts,setButs]=useState(false);
-  const [showFormStyle, setShowFormStyle] = useState(false)
+  const [showFormStyle, setShowFormStyle] = useState(false);
+  const [styleSnapshot, setStyleSnapshot] = useState(null);
   const [copybtn, setCopybtn] = useState(false);
 
-
   const [showSuccessModal, setShowSuccessModal] = useState(false);
-
   const [showSettings, setShowSettings] = useState(false);
 
-
-
-  const [tempSuccessTitle, setTempSuccessTitle] = useState(formSettings.success_title || "")
+  const [tempSuccessTitle, setTempSuccessTitle] = useState(formSettings.success_title || "");
   const [tempSuccessDescription, setTempSuccessDescription] = useState(formSettings.success_description || "");
 
   const [definitionFields, setDefinitionFields] = useState([]);
-
+  const [formsList, setFormsList] = useState([]);
+  const [formUsage, setFormUsage] = useState(EMPTY_FORM_USAGE);
+  const [isDirty, setIsDirty] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [confirmModal, setConfirmModal] = useState({ open: false, mode: null });
+  const skipNextDirtyRef = useRef(true);
 
   const [selectedId, setSelectedId] = useState(null);
   const [showEmbedModal, setShowEmbedModal] = useState(false);
@@ -685,8 +684,37 @@ export default function FormBuilder() {
   const nameKeys = useMemo(() => new Set(fields.map((f) => f.nameKey)), [fields]);
   const selectedField = useMemo(() => fields.find((f) => f.id === selectedId), [fields, selectedId]);
 
+  const refreshFormsList = useCallback(async () => {
+    try {
+      const response = await fetchFormsListApi(1, 100);
+      if (response?.success && Array.isArray(response?.data?.items)) {
+        setFormsList(response.data.items);
+      }
+    } catch (err) {
+      console.error("Failed to fetch forms list", err);
+    }
+  }, []);
 
-useHydratedValue({ formId, setFormSettings });
+  const handleFormHydrated = useCallback(() => {
+    skipNextDirtyRef.current = true;
+    setIsDirty(false);
+  }, []);
+
+  useHydratedValue({
+    formId,
+    setFormId,
+    setForm,
+    setFields,
+    setFormSettings,
+    setFormStyle,
+    setFormUsage,
+    setSelectedId,
+    onHydrated: handleFormHydrated,
+  });
+
+  useEffect(() => {
+    refreshFormsList();
+  }, [refreshFormsList]);
 
 
   useEffect(() => {
@@ -746,22 +774,54 @@ useHydratedValue({ formId, setFormSettings });
   };
 
   function createNewForm() {
+    if (isDirty && !window.confirm("You have unsaved changes. Create a new blank form anyway?")) {
+      return;
+    }
     localStorage.removeItem("formId");
-    setFormId(null);
     localStorage.setItem("forceNewForm", "true");
-    console.log("local storage is saved for forceNewForm")
-
+    skipNextDirtyRef.current = true;
+    setIsDirty(false);
+    setFormId(null);
     setIsNewForm(true);
-
+    setSelectedId(null);
+    setFormUsage(EMPTY_FORM_USAGE);
+    setForm({
+      formId: null,
+      companyId: null,
+      name: "Untitled form",
+      description: "",
+      status: "active",
+      settings: {
+        acceptResponses: true,
+        captcha: false,
+        domainAllowlist: [],
+      },
+      theme: { brand: "#1a73e8" },
+    });
     setFields([]);
     setFormSettings(DEFAULT_FORM_SETTINGS);
     setFormStyle(DEFAULT_FORM_STYLE);
   }
 
+  function handleSelectSavedForm(e) {
+    const nextFormId = e.target.value;
+    if (!nextFormId || nextFormId === formId) return;
+
+    if (isDirty && !window.confirm("You have unsaved changes. Switch to another form anyway?")) {
+      return;
+    }
+
+    localStorage.removeItem("forceNewForm");
+    localStorage.setItem("formId", nextFormId);
+    setIsNewForm(false);
+    setSelectedId(null);
+    setFormId(nextFormId);
+  }
+
 
   // convertedFieldTypes from database 
   const convertedFieldTypes = useMemo(() => {
-    if (!definitionFields.length) return [];
+    if (!definitionFields.length) return FIELD_TYPES;
 
     return definitionFields.map((f) => {
       let fieldType = "short_text"; // default
@@ -822,11 +882,29 @@ useHydratedValue({ formId, setFormSettings });
 
   // ADD FIELD
 
-  const saveFormSettings = async (patch) => {
-    try {
-      await saveFormSettingsApi({ formId, patch });
-    } catch (err) {
-      console.error("Failed to save form settings", err);
+  const STYLE_SETTING_KEYS = new Set([
+    "background_color",
+    "border_radius",
+    "box_shadow",
+    "border_color",
+    "title_color",
+    "description_color",
+    "title_align",
+    "description_align",
+    "Field_Color",
+  ]);
+
+  const applyDraftSettings = (patch) => {
+    setFormSettings((prev) => ({ ...prev, ...patch }));
+
+    const stylePatch = {};
+    for (const [key, val] of Object.entries(patch)) {
+      if (STYLE_SETTING_KEYS.has(key)) {
+        stylePatch[key] = val;
+      }
+    }
+    if (Object.keys(stylePatch).length > 0) {
+      setFormStyle((prev) => ({ ...prev, ...stylePatch }));
     }
   };
 
@@ -968,73 +1046,79 @@ useHydratedValue({ formId, setFormSettings });
   };
 
 
-  const jsonString = JSON.stringify(compiled, null, 2);
-  localStorage.setItem("json", jsonString)
+  useEffect(() => {
+    localStorage.setItem("json", JSON.stringify(compiled, null, 2));
+    if (skipNextDirtyRef.current) {
+      skipNextDirtyRef.current = false;
+      setIsDirty(false);
+    } else {
+      setIsDirty(true);
+    }
+  }, [compiled, form.name, form.description]);
 
-  const saveFormDefinition = async () => {
+  const commitSaveForm = async ({ asNew = false } = {}) => {
+    setIsSaving(true);
     try {
-      let id = formId;
-      let createdNow = false;
-      console.log("form id inside saveFormDefinition is" + id);
+      const creatingNew = asNew || !formId;
+      const targetId = creatingNew ? nanoid(16) : formId;
 
-      // 🔥 CREATE formId only FIRST TIME
-      if (!id) {
-        id = nanoid(16);
-        setFormId(id);
-        localStorage.setItem("formId", id);
-
-        // ✅ new form is officially created
-        localStorage.removeItem("forceNewForm");
-        createdNow = true;
-      }
-
-      if (createdNow && isNewForm) {
-        showEmbedScriptModal(id);
-        setIsNewForm(false);
-      }
       await saveFormDefinitionApi({
-        formId: id,
+        formId: targetId,
         name: form.name,
         description: form.description,
         compiled,
-        is_lead_form: Number(formSettings.is_lead_form), 
-
+        is_lead_form: Number(formSettings.is_lead_form),
       });
 
-      alert("Form saved successfully");
+      skipNextDirtyRef.current = true;
+      setIsDirty(false);
+      localStorage.removeItem("forceNewForm");
+      localStorage.setItem("formId", targetId);
 
+      if (creatingNew) {
+        setFormId(targetId);
+        setFormUsage(EMPTY_FORM_USAGE);
+        setIsNewForm(false);
+        showEmbedScriptModal(targetId);
+      } else if (isNewForm) {
+        showEmbedScriptModal(targetId);
+        setIsNewForm(false);
+      }
+
+      await refreshFormsList();
+      setConfirmModal({ open: false, mode: null });
+      alert(asNew ? "Saved as a new form successfully" : "Form saved successfully");
     } catch (err) {
       console.error(err);
-      alert("Save failed");
+      alert(err?.message || "Save failed");
+    } finally {
+      setIsSaving(false);
     }
   };
 
-  function showEmbedScriptModal(formId) {
-    setEmbedScript(`
-<script src="https://webtrixformbuilder-8ae4b5.netlify.app/embed.js"
-        data-form-id="${formId}">
-</script>
-  `);
+  const handleSaveClick = () => {
+    if (formId && formUsage.isUsedOnWebsite) {
+      setConfirmModal({ open: true, mode: "overwrite" });
+      return;
+    }
+    commitSaveForm({ asNew: false });
+  };
 
+  const handleSaveAsClick = () => {
+    setConfirmModal({ open: true, mode: "save_as" });
+  };
+
+  function showEmbedScriptModal(targetFormId) {
+    setEmbedScript(`<script src="${EMBED_SCRIPT_URL}" data-form-id="${targetFormId}" data-api-url="${LOCAL_FORM_API}"></script>`);
     setShowEmbedModal(true);
   }
 
-
   const updateSettingsSilent = (patch) => {
-    console.log("Full payload:", JSON.stringify(patch, null, 2));
-
-    setFormSettings((prev) => ({ ...prev, ...patch }));
-    saveFormSettings(patch);
+    applyDraftSettings(patch);
   };
 
   const updateSettingsWithAlert = (patch) => {
-    // const updated = { ...formSettings, ...patch };
-    // setFormSettings(updated);
-    // saveFormSettings(updated);
-
-    console.log("Patch inside of updatSetting with alert:", JSON.stringify(patch, null, 2));
-    setFormSettings((prev) => ({ ...prev, ...patch }));
-    saveFormSettings(patch);
+    applyDraftSettings(patch);
   };
 
   const handlePopupTriggerChange = (newTrigger) => {
@@ -1100,39 +1184,76 @@ useHydratedValue({ formId, setFormSettings });
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
       <div className="sticky top-0 z-10 border-b bg-white">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between whitespace-nowrap">
-          <div className="flex items-center gap-3">
+        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-3 min-w-0">
+            <select
+              aria-label="Select form"
+              className="border rounded-md px-2.5 py-1.5 text-sm bg-white max-w-[220px] truncate"
+              value={formId || ""}
+              onChange={handleSelectSavedForm}
+            >
+              <option value="" disabled>
+                {formId ? "Select a form..." : "New Unsaved Form"}
+              </option>
+              {formsList.map((item) => (
+                <option key={item.formId} value={item.formId}>
+                  {item.name || item.formId}{item.isUsedOnWebsite ? " (Live)" : ""}
+                </option>
+              ))}
+            </select>
+
             <input
-              className="text-lg font-semibold bg-transparent outline-none"
+              className="text-lg font-semibold bg-transparent outline-none min-w-[140px]"
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
             />
             <span className="text-xs px-2 py-1 rounded-full bg-gray-100 text-gray-600">{form.status}</span>
+            {formUsage.isUsedOnWebsite && (
+              <span className="text-xs px-2 py-1 rounded-full bg-amber-100 text-amber-800">
+                Used on website
+              </span>
+            )}
+            {isDirty && (
+              <span className="text-xs px-2 py-1 rounded-full bg-blue-50 text-blue-700">
+                Unsaved
+              </span>
+            )}
           </div>
-          <div className="flex items-center gap-2">
-            <button className="px-3 py-2 rounded hover:bg-gray-100 flex items-center gap-2" onClick={() => setShowPreview((s) => !s)}>
+          <div className="flex flex-wrap items-center gap-2">
+            <button className="px-3 py-2 rounded hover:bg-gray-100 flex items-center gap-2 text-sm" onClick={() => setShowPreview((s) => !s)}>
               <Eye className="w-4 h-4" /> Preview
             </button>
-            <button className="px-3 py-2 rounded hover:bg-gray-100 flex items-center gap-2" onClick={downloadJSON}>
+            <button className="px-3 py-2 rounded hover:bg-gray-100 flex items-center gap-2 text-sm" onClick={downloadJSON}>
               <Download className="w-4 h-4" /> Export JSON
             </button>
             <button
-              className="px-3 py-2 rounded bg-indigo-600 text-white"
-              onClick={saveFormDefinition}
+              className="px-3 py-2 rounded bg-indigo-600 text-white text-sm disabled:opacity-50"
+              disabled={isSaving}
+              onClick={handleSaveClick}
             >
               Save
             </button>
 
+            {formId && (
+              <button
+                className="px-3 py-2 rounded bg-emerald-600 text-white text-sm disabled:opacity-50"
+                disabled={isSaving}
+                onClick={handleSaveAsClick}
+              >
+                Save As
+              </button>
+            )}
+
             <button
               onClick={createNewForm}
-              className="px-3 py-2 bg-gray-200 rounded"
+              className="px-3 py-2 bg-gray-200 rounded text-sm"
             >
               + New Form
             </button>
 
 
             <button
-              className="px-3 py-2 rounded hover:bg-gray-100 flex items-center gap-2"
+              className="px-3 py-2 rounded hover:bg-gray-100 flex items-center gap-2 text-sm"
               onClick={() => setShowSettings(true)}
             >
               <Settings className="w-4 h-4" />
@@ -1140,18 +1261,34 @@ useHydratedValue({ formId, setFormSettings });
             </button>
 
             <button
-              className="px-3 py-2 rounded hover:bg-gray-100 flex items-center gap-2"
-              onClick={() => setShowFormStyle(true)}
+              className="px-3 py-2 rounded hover:bg-gray-100 flex items-center gap-2 text-sm"
+              onClick={() => {
+                setStyleSnapshot({ ...formStyle });
+                setShowFormStyle(true);
+              }}
             >
               🎨 Form Style
             </button>
 
             <button
-              className="px-4 py-2 bg-blue-600 text-white rounded"
-              onClick={() => setShowSuccessModal(true)}
+              className="px-3 py-2 bg-blue-600 text-white rounded text-sm"
+              onClick={() => {
+                setTempSuccessTitle(formSettings.success_title || "");
+                setTempSuccessDescription(formSettings.success_description || "");
+                setShowSuccessModal(true);
+              }}
             >
               Edit Success Message
             </button>
+
+            {formId && (
+              <button
+                className="px-3 py-2 rounded border hover:bg-gray-100 text-sm"
+                onClick={() => showEmbedScriptModal(formId)}
+              >
+                Embed Code
+              </button>
+            )}
 
 
           </div>
@@ -1215,18 +1352,18 @@ useHydratedValue({ formId, setFormSettings });
           </main>
 
           {/* Right Inspector / Preview */}
-          <aside className="flex-[3] min-w-0 space-y-4">
-            {/* <div className="bg-white rounded-2xl border shadow-sm">
-            <div className="border-b px-3 py-2 text-sm font-medium flex items-center justify-between">
-              <span>Properties</span>
-              <Settings className="w-4 h-4" />
+          <aside className="flex-[3] min-w-0 space-y-4 overflow-y-auto">
+            <div className="bg-white rounded-2xl border shadow-sm">
+              <div className="border-b px-3 py-2 text-sm font-medium flex items-center justify-between">
+                <span>Properties</span>
+                <Settings className="w-4 h-4" />
+              </div>
+              <Inspector
+                field={selectedField}
+                allNameKeys={nameKeys}
+                onChange={(patched) => patchField(patched)}
+              />
             </div>
-            <Inspector
-              field={selectedField}
-              allNameKeys={nameKeys}
-              onChange={(patched) => patchField(patched)}
-            />
-          </div> */}
 
             <div className="bg-white border shadow-sm overflow-hidden">
               <div className="border-b px-3 py-2 text-sm font-medium flex items-center justify-between">
@@ -1276,9 +1413,15 @@ useHydratedValue({ formId, setFormSettings });
         open={showFormStyle}
         formStyle={formStyle}
         setFormStyle={setFormStyle}
-        onClose={() => setShowFormStyle(false)}
+        onClose={() => {
+          if (styleSnapshot) {
+            setFormStyle(styleSnapshot);
+          }
+          setStyleSnapshot(null);
+          setShowFormStyle(false);
+        }}
         onSave={() => {
-          updateSettingsWithAlert({
+          applyDraftSettings({
             background_color: formStyle.background_color,
             border_radius: formStyle.border_radius,
             box_shadow: formStyle.box_shadow,
@@ -1289,8 +1432,19 @@ useHydratedValue({ formId, setFormSettings });
             description_align: formStyle.description_align,
             Field_Color: formStyle.Field_Color,
           });
+          setStyleSnapshot(null);
           setShowFormStyle(false);
         }}
+      />
+
+      <SaveConfirmModal
+        open={confirmModal.open}
+        mode={confirmModal.mode}
+        formName={form.name}
+        formUsage={formUsage}
+        saving={isSaving}
+        onCancel={() => setConfirmModal({ open: false, mode: null })}
+        onConfirm={() => commitSaveForm({ asNew: confirmModal.mode === "save_as" })}
       />
 
 

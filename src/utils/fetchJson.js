@@ -6,6 +6,8 @@ import { useLocation } from 'react-router-dom';
 let lastSelectedId = null;
 
 export const fetchJson = async (url, options = {}) => {
+  const { suppressToastStatuses = [], ...fetchOptions } = options;
+
   try {
     const defaultHeaders = {
       'Content-Type': 'application/json',
@@ -19,51 +21,70 @@ export const fetchJson = async (url, options = {}) => {
       ? {
         token,
         SadminID: sadminId,
+        ...(sadminId ? { 'x-user-id': sadminId } : {}),
       }
-      : {};
+      : (sadminId ? { 'x-user-id': sadminId } : {});
 
-    options.headers = {
+    fetchOptions.headers = {
       ...defaultHeaders,
-      ...options.headers,
+      ...fetchOptions.headers,
       ...authHeaders,
     };
 
-    const res = await fetch(url, options);
+    const res = await fetch(url, fetchOptions);
+    const contentType = res.headers.get('content-type') || '';
 
-    if (!res.ok) {
-      toast.error(`Server error (${res.status})`);
-      return { flag: 'F', msg: `Server error (${res.status})` };
+    let parsedBody = null;
+    if (contentType.includes('application/json')) {
+      parsedBody = await res.json().catch(() => null);
     }
 
-    const contentType = res.headers.get('content-type');
+    if (!res.ok) {
+      const serverMsg = Array.isArray(parsedBody?.message)
+        ? parsedBody.message.join(', ')
+        : (parsedBody?.message || parsedBody?.msg || `Server error (${res.status})`);
 
-    if (contentType?.includes('application/json')) {
-      const json = await res.json();
+      if (!suppressToastStatuses.includes(res.status)) {
+        toast.error(serverMsg);
+      }
 
-      if (json?.statusCode === 994) {
+      return {
+        success: false,
+        flag: 'F',
+        statusCode: res.status,
+        msg: serverMsg,
+        data: parsedBody?.data ?? null,
+      };
+    }
+
+    if (parsedBody !== null) {
+      if (parsedBody?.statusCode === 994) {
         toast.error('Session expired. Redirecting to login...');
         setTimeout(() => {
           // logout();
         }, 500);
-        return;
+        return parsedBody;
       }
 
-      return json;
-    } else {
-      const raw = await res.text();
-
-      if (raw.includes('<div') || raw.includes('A PHP Error')) {
-        console.warn('❌ PHP error received instead of JSON:', raw);
-        return { flag: 'F', msg: 'Internal server error. Please contact support.' };
-      }
-
-      toast.error('Unexpected server response.');
-      return { flag: 'F', msg: 'Unexpected error. Try again later.' };
+      return {
+        ...parsedBody,
+        success: parsedBody.success ?? parsedBody.flag === 'S',
+        flag: parsedBody.flag ?? (parsedBody.success !== false ? 'S' : 'F'),
+      };
     }
+
+    const raw = await res.text();
+    if (raw.includes('<div') || raw.includes('A PHP Error')) {
+      console.warn('❌ Server error received instead of JSON:', raw);
+      return { success: false, flag: 'F', statusCode: res.status, msg: 'Internal server error. Please contact support.' };
+    }
+
+    toast.error('Unexpected server response.');
+    return { success: false, flag: 'F', statusCode: res.status, msg: 'Unexpected error. Try again later.' };
   } catch (error) {
     console.error('🌐 Network/API error:', error);
     toast.error('Unable to reach the server.');
-    return { flag: 'F', msg: 'Unable to connect. Please check your network.' };
+    return { success: false, flag: 'F', statusCode: 0, msg: 'Unable to connect. Please check your network.' };
   }
 };
 
