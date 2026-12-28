@@ -1,3 +1,5 @@
+import { X } from "lucide-react";
+
 export default function FormStyleModal({
   open,
   formStyle,
@@ -8,20 +10,21 @@ export default function FormStyleModal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-      <div className="bg-white w-[360px] rounded-xl shadow-lg p-5 relative">
-
-        {/* Close */}
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div className="bg-light-surface w-full max-w-sm rounded-md border border-light-outline-variant shadow-xl p-gutter-xl relative max-h-[90vh] overflow-y-auto crm-scroll">
         <button
-          className="absolute top-3 right-3"
+          type="button"
+          className="absolute top-4 right-4 p-1 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container transition-colors"
           onClick={onClose}
+          aria-label="Close"
         >
-          ✕
+          <X className="w-4 h-4" />
         </button>
 
-        <h3 className="text-lg font-semibold mb-4">Form Style</h3>
+        <h3 className="font-headline text-title-lg text-light-on-surface mb-4">
+          Form Style
+        </h3>
 
-        {/* Background Color */}
         <StyleColor
           label="Background Color"
           value={formStyle.background_color}
@@ -80,11 +83,15 @@ export default function FormStyleModal({
           }
         />
 
-        {/* Border Radius */}
         <div className="mt-4">
-          <label className="text-sm font-medium block mb-1">
-            Border Radius
-          </label>
+          <div className="flex items-center justify-between mb-1">
+            <label className="text-label-lg text-light-on-surface">
+              Border Radius
+            </label>
+            <span className="text-body-sm text-light-on-surface-variant tabular-nums">
+              {parseInt(formStyle.border_radius, 10) || 0}px
+            </span>
+          </div>
           <input
             type="range"
             min="0"
@@ -96,17 +103,16 @@ export default function FormStyleModal({
                 border_radius: `${e.target.value}px`,
               }))
             }
-            className="w-full"
+            className="w-full accent-light-primary"
           />
         </div>
 
-        {/* Box Shadow */}
         <div className="mt-4">
-          <label className="text-sm font-medium block mb-1">
+          <label className="text-label-lg text-light-on-surface block mb-1">
             Box Shadow
           </label>
           <select
-            className="w-full border rounded px-2 py-1"
+            className="w-full rounded border border-light-outline px-2.5 py-1.5 text-body-sm bg-light-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary outline-none"
             value={formStyle.box_shadow}
             onChange={(e) =>
               setFormStyle((p) => ({
@@ -122,13 +128,20 @@ export default function FormStyleModal({
           </select>
         </div>
 
-        {/* Save */}
-        <div className="mt-5 text-center">
+        <div className="mt-5 flex justify-end gap-2">
           <button
-            className="bg-blue-600 text-white px-4 py-2 rounded"
+            type="button"
+            onClick={onClose}
+            className="px-gutter-md py-gutter-sm rounded border border-light-outline-variant text-label-lg text-light-on-surface hover:bg-light-surface-container-low transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="bg-light-primary text-light-on-primary px-gutter-lg py-gutter-sm rounded text-label-lg hover:bg-navy-button transition-colors"
             onClick={onSave}
           >
-            Save
+            Apply Style
           </button>
         </div>
       </div>
@@ -136,16 +149,16 @@ export default function FormStyleModal({
   );
 }
 
-/* Small reusable helpers */
 function StyleColor({ label, value, onChange }) {
+  const safeHex = /^#[0-9a-fA-F]{6}$/.test(value || "") ? value : "#ffffff";
   return (
-    <div className="flex items-center justify-between mt-4">
-      <label className="text-sm font-medium">{label}</label>
+    <div className="flex items-center justify-between mt-3">
+      <label className="text-label-lg text-light-on-surface">{label}</label>
       <input
         type="color"
-        value={value}
+        value={safeHex}
         onChange={(e) => onChange(e.target.value)}
-        className="w-12 h-8 cursor-pointer"
+        className="w-11 h-8 rounded border border-light-outline cursor-pointer p-0.5 bg-transparent"
       />
     </div>
   );
@@ -153,10 +166,10 @@ function StyleColor({ label, value, onChange }) {
 
 function StyleSelect({ label, value, onChange, options }) {
   return (
-    <div className="flex items-center justify-between mt-4">
-      <label className="text-sm font-medium">{label}</label>
+    <div className="flex items-center justify-between mt-3">
+      <label className="text-label-lg text-light-on-surface">{label}</label>
       <select
-        className="border rounded px-2 py-1"
+        className="rounded border border-light-outline px-2.5 py-1 text-body-sm bg-light-surface capitalize"
         value={value}
         onChange={(e) => onChange(e.target.value)}
       >

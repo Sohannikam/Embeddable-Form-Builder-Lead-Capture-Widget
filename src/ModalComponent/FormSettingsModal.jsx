@@ -1,3 +1,5 @@
+import { X } from "lucide-react";
+
 export default function FormSettingsModal({
   open,
   formSettings,
@@ -12,27 +14,21 @@ export default function FormSettingsModal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-      <div className="bg-white w-[420px] rounded-xl shadow-lg p-5 relative">
-
-        {/* Close */}
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div className="bg-light-surface w-full max-w-md rounded-md border border-light-outline-variant shadow-xl p-gutter-xl relative max-h-[90vh] overflow-y-auto crm-scroll">
         <button
-          className="group absolute top-3 right-3 text-black"
+          type="button"
+          className="absolute top-4 right-4 p-1 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container transition-colors"
           onClick={onClose}
           aria-label="Close"
         >
-          ✕
-          <span className="pointer-events-none absolute right-6 top-1/2 -translate-y-1/2 
-            bg-black text-white text-xs px-2 py-1 rounded
-            opacity-0 group-hover:opacity-100 transition-opacity"
-          >
-            Close
-          </span>
+          <X className="w-4 h-4" />
         </button>
 
-        <h3 className="text-lg font-semibold mb-4">Form Settings</h3>
+        <h3 className="font-headline text-title-lg text-light-on-surface mb-4">
+          Form Settings
+        </h3>
 
-        {/* Display Mode */}
         <Section title="Display Mode">
           <Radio
             checked={formSettings.display_mode === "inline"}
@@ -51,7 +47,6 @@ export default function FormSettingsModal({
           />
         </Section>
 
-        {/* Popup Trigger */}
         {formSettings.display_mode === "popup" && (
           <Section title="Popup Trigger">
             <Radio
@@ -67,7 +62,6 @@ export default function FormSettingsModal({
           </Section>
         )}
 
-        {/* Popup Delay */}
         {formSettings.display_mode === "popup" &&
           formSettings.popup_trigger === "delay" && (
             <Input
@@ -83,7 +77,6 @@ export default function FormSettingsModal({
             />
           )}
 
-        {/* Scroll Trigger */}
         {formSettings.display_mode === "popup" &&
           formSettings.popup_trigger === "scroll" && (
             <Select
@@ -99,7 +92,6 @@ export default function FormSettingsModal({
             />
           )}
 
-        {/* Slide-in Position */}
         {formSettings.display_mode === "slide_in" && (
           <Select
             label="Slide-in Position"
@@ -116,12 +108,12 @@ export default function FormSettingsModal({
           />
         )}
 
-        {/* Cancel Button */}
-        <div className="mt-4">
-          <label className="flex items-center justify-between text-sm font-medium">
+        <div className="mt-4 pt-3 border-t border-light-outline-variant">
+          <label className="flex items-center justify-between text-label-lg text-light-on-surface cursor-pointer">
             <span>Show Cancel Button</span>
             <input
               type="checkbox"
+              className="rounded border-light-outline text-light-primary focus:ring-light-primary"
               checked={formSettings.show_cancel_button ?? true}
               onChange={(e) => {
                 const value = e.target.checked;
@@ -133,14 +125,13 @@ export default function FormSettingsModal({
               }}
             />
           </label>
-          <p className="mt-1 text-xs text-gray-500">
+          <p className="mt-1 text-body-sm text-light-on-surface-variant">
             If disabled, users must submit the form to close it.
           </p>
         </div>
 
-        {/* Reshow delay */}
-        <div className="mt-5">
-          <label className="block text-sm font-medium mb-2">
+        <div className="mt-4">
+          <label className="block text-label-lg text-light-on-surface mb-2">
             Show form again after submission
           </label>
 
@@ -148,7 +139,7 @@ export default function FormSettingsModal({
             <input
               type="number"
               min="0"
-              className="w-24 border rounded px-2 py-1"
+              className="w-24 rounded border border-light-outline px-2.5 py-1.5 text-body-sm focus:border-light-primary focus:ring-1 focus:ring-light-primary outline-none"
               value={formSettings.reshow_delay_value ?? ""}
               onChange={(e) => {
                 const value = e.target.value;
@@ -162,7 +153,7 @@ export default function FormSettingsModal({
             />
 
             <select
-              className="border rounded px-2 py-1"
+              className="flex-1 rounded border border-light-outline px-2.5 py-1.5 text-body-sm bg-light-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary outline-none"
               value={formSettings.reshow_delay_unit}
               onChange={(e) => {
                 const unit = e.target.value;
@@ -181,43 +172,53 @@ export default function FormSettingsModal({
           </div>
         </div>
 
-
-         <div className="mt-4">
-          <label className="text-sm font-medium block mb-1">
-          </label>
+        <div className="mt-4">
           <Select
-              label="Is Lead Form"
-              value={formSettings.is_lead_form}
-              options={[
-                { label: "Yes", value: 1 },
-                { label: "No", value: 0 },
-              ]}
-              onChange={(v) =>
-                updateSettingsWithAlert({ is_lead_form: Number(v) })
-              }
-            />
+            label="Is Lead Form"
+            value={formSettings.is_lead_form}
+            options={[
+              { label: "Yes", value: 1 },
+              { label: "No", value: 0 },
+            ]}
+            onChange={(v) =>
+              updateSettingsWithAlert({ is_lead_form: Number(v) })
+            }
+          />
+        </div>
+
+        <div className="mt-5 flex justify-end">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-gutter-lg py-gutter-sm rounded bg-light-primary text-light-on-primary text-label-lg hover:bg-navy-button transition-colors"
+          >
+            Done
+          </button>
         </div>
       </div>
     </div>
   );
 }
 
-/* Small helpers */
-
 function Section({ title, children }) {
   return (
     <div className="mb-4">
-      <label className="block text-sm font-medium mb-2">{title}</label>
-      <div className="space-y-2">{children}</div>
+      <label className="block text-label-lg text-light-on-surface mb-2">{title}</label>
+      <div className="space-y-2 text-body-sm text-light-on-surface">{children}</div>
     </div>
   );
 }
 
 function Radio({ checked, onChange, label }) {
   return (
-    <label className="flex items-center gap-2">
-      <input type="radio" checked={checked} onChange={onChange} />
-      {label}
+    <label className="flex items-center gap-2 cursor-pointer">
+      <input
+        type="radio"
+        checked={checked}
+        onChange={onChange}
+        className="border-light-outline text-light-primary focus:ring-light-primary"
+      />
+      <span>{label}</span>
     </label>
   );
 }
@@ -225,10 +226,10 @@ function Radio({ checked, onChange, label }) {
 function Input({ label, type, value, onChange }) {
   return (
     <div className="mb-4">
-      <label className="block text-sm font-medium mb-1">{label}</label>
+      <label className="block text-label-lg text-light-on-surface mb-1">{label}</label>
       <input
         type={type}
-        className="w-full border rounded px-3 py-2"
+        className="w-full rounded border border-light-outline px-3 py-2 text-body-sm focus:border-light-primary focus:ring-1 focus:ring-light-primary outline-none"
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
@@ -239,9 +240,9 @@ function Input({ label, type, value, onChange }) {
 function Select({ label, value, options, onChange }) {
   return (
     <div className="mb-4">
-      <label className="block text-sm font-medium mb-1">{label}</label>
+      <label className="block text-label-lg text-light-on-surface mb-1">{label}</label>
       <select
-        className="w-full border rounded px-3 py-2"
+        className="w-full rounded border border-light-outline px-3 py-2 text-body-sm bg-light-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary outline-none"
         value={value}
         onChange={(e) => onChange(e.target.value)}
       >

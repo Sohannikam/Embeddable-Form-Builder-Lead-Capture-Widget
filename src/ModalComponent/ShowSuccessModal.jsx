@@ -10,33 +10,31 @@ export default function ShowSuccessModal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white w-full max-w-md rounded-lg shadow-lg p-5">
-        <h2 className="text-lg font-semibold mb-4">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-light-surface w-full max-w-md rounded-md border border-light-outline-variant shadow-xl p-gutter-xl">
+        <h2 className="font-headline text-title-lg text-light-on-surface mb-4">
           Success Message Settings
         </h2>
 
-        {/* Success Title */}
         <div className="mb-4">
-          <label className="block text-sm font-medium mb-1">
+          <label className="block text-label-lg text-light-on-surface mb-1">
             Success Title
           </label>
           <input
             type="text"
-            className="w-full border rounded px-3 py-2"
+            className="w-full border border-light-outline rounded px-3 py-2 text-body-sm focus:border-light-primary focus:ring-1 focus:ring-light-primary outline-none"
             value={title}
             onChange={(e) => onTitleChange(e.target.value)}
             placeholder="Form submitted successfully"
           />
         </div>
 
-        {/* Success Description */}
         <div className="mb-4">
-          <label className="block text-sm font-medium mb-1">
+          <label className="block text-label-lg text-light-on-surface mb-1">
             Success Description
           </label>
           <textarea
-            className="w-full border rounded px-3 py-2"
+            className="w-full border border-light-outline rounded px-3 py-2 text-body-sm focus:border-light-primary focus:ring-1 focus:ring-light-primary outline-none"
             rows={4}
             value={description}
             onChange={(e) => onDescriptionChange(e.target.value)}
@@ -44,20 +42,21 @@ export default function ShowSuccessModal({
           />
         </div>
 
-        {/* Footer buttons */}
         <div className="flex justify-end gap-2 mt-5">
           <button
-            className="px-4 py-2 border rounded"
+            type="button"
+            className="px-gutter-md py-gutter-sm border border-light-outline-variant rounded text-label-lg text-light-on-surface hover:bg-light-surface-container-low transition-colors"
             onClick={onClose}
           >
             Cancel
           </button>
 
           <button
-            className="px-4 py-2 bg-green-600 text-white rounded"
+            type="button"
+            className="px-gutter-lg py-gutter-sm bg-light-primary text-light-on-primary rounded text-label-lg hover:bg-navy-button transition-colors"
             onClick={onSave}
           >
-            Save
+            Apply
           </button>
         </div>
       </div>
